@@ -9,6 +9,8 @@ This addendum defines two linked experiments:
 1. **Prediction:** Add cluster-specific flow to the existing ETF-pair model and test whether it improves out-of-sample, net-of-cost returns.
 2. **Mechanism:** Test whether cluster-specific flow distinguishes ETF-price convergence from apparent gap closure caused by delayed bond valuation.
 
+The separate [liquid-ETF anchor addendum](ANCHOR_ADJUSTED_PREMIUM_EXPERIMENT_SPEC.md) tests a premium adjustment as a baseline feature. Evaluate it separately before combining it with cluster-specific flow.
+
 This is an adaptation of the paper, not a replication. The paper studies SPY, constituent equities, and daily factor portfolios. This repository studies bond ETFs, delayed TRACE reports, and ETF-pair trades at several holding horizons. The paper's Sharpe ratios are not target values for this experiment.
 
 The existing production technical specification controls TRACE cleaning, public timestamps, live-NAV construction, duration hedging, execution, and the four baseline models. This addendum controls only the new trade-context experiment. Where the current synthetic demo differs from the production specification, record the difference and wire the real data before drawing an empirical conclusion.

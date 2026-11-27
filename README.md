@@ -68,6 +68,8 @@ read them without running the cells.
 | [`evaluation.py`](hawkes_etf_demo/evaluation.py) | Scores, regime views, and lookahead comparison |
 | [`presentation.py`](hawkes_etf_demo/presentation.py) | Notebook logging and plot style |
 | [`requirements.txt`](requirements.txt) | Python dependencies |
+| [`FLOW_DECOMPOSITION_EXPERIMENT_SPEC.md`](FLOW_DECOMPOSITION_EXPERIMENT_SPEC.md) | Real-data experiment design for clustered ETF and bond trade flow across three horizons |
+| [`ANCHOR_ADJUSTED_PREMIUM_EXPERIMENT_SPEC.md`](ANCHOR_ADJUSTED_PREMIUM_EXPERIMENT_SPEC.md) | Real-data experiment design for projecting each ETF premium on a liquid ETF anchor |
 
 The main Python entry point is `run_demo_pipeline(etf, trace, market, config)`
 in `models.py`. It returns the sampled observations, time splits, and model
