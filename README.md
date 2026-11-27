@@ -1,12 +1,38 @@
-# Bond–ETF relative premium investigation
+# Bond–ETF flow and relative premium demo
 
-This repository contains a synthetic demonstration of bond-to-ETF flow mapping
-and relative-premium collapse research. The notebook shows each step and its
-plots. Reusable functions live in `hawkes_etf_demo/`, so the notebook stays short.
+This repository is a **standalone research demonstration**. It asks whether
+recent corporate-bond and ETF trades help predict when a gap between two bond
+ETFs will close through ETF price moves that a trader could capture.
 
-## Run the notebook
+The [notebook](hawkes_etf_rel_prem_demo.ipynb) is the place to start. It runs
+the study on **synthetic data** and shows the results. Its functions live in
+[`hawkes_etf_demo/`](hawkes_etf_demo/), so the notebook reads as a walkthrough.
 
-Use Python 3.12 or newer. From this repository's root:
+## What the notebook does
+
+1. **Generate a market example.** It creates 40 trading days of ETF trades and
+   quotes, corporate-bond TRACE prints, and market-state observations.
+2. **Check the premise.** It measures TRACE reporting delays and compares ETF
+   price movement with apparent gap closure caused by delayed bond valuations.
+   It also checks the shapes of the simulated data.
+3. **Measure flow pressure.** It tracks recent buying and selling over three
+   decay times: 30 seconds, 5 minutes, and 30 minutes. Bond prints enter this
+   calculation at their public dissemination time.
+4. **Build trade outcomes.** It makes features at each decision time and labels
+   the later ETF pair return after a spread-cost hurdle.
+5. **Compare four models.** A simple premium baseline, a market-state model,
+   a model with fixed-window flow, and a model with decaying flow are tested on
+   forward-moving train, validation, and test periods.
+6. **Inspect the result.** It shows model scores, return estimates, regime
+   breakdowns, and a deliberate lookahead example that uses bond execution
+   times before the prints were public.
+
+The “Hawkes” features here are fixed exponential decay filters. This demo does
+not fit a full multivariate Hawkes process.
+
+## Run it
+
+Use Python 3.12 or newer. Run these commands from the repository root:
 
 ```bash
 python -m venv .venv
@@ -15,36 +41,60 @@ python -m pip install -r requirements.txt
 jupyter lab hawkes_etf_rel_prem_demo.ipynb
 ```
 
-Run the cells from top to bottom. The default seed is 42. Change `CONFIG` in
-Cell 2 to try other settings. The notebook contains saved plots from the default
-run, so its results are visible before execution.
+In Jupyter, run the cells from top to bottom. Cell 2 copies the default
+settings into `CONFIG`. To try a different setting, add an override there, for
+example:
 
-## Code layout
+```python
+CONFIG["entry_threshold_bps"] = 10.0
+```
 
-| Module | Purpose |
+The notebook also contains saved plots from the default run (seed 42). You can
+read them without running the cells.
+
+## What is in the repository
+
+| Path | Role |
 | --- | --- |
-| `config.py` | Default knobs, schema names, and typed accessors |
-| `simulation.py` | Synthetic ETF, TRACE, and market-state data |
-| `premise_audit.py` and `distribution_audit.py` | Reporting-lag, premium, and distribution checks |
-| `flow_mapper.py` | Multi-timescale decaying flow states |
-| `features.py` | Feature blocks and executable ETF-return targets |
-| `walk_forward.py` and `models.py` | Purged splits and four-model comparison |
-| `evaluation.py` | Performance, regime, and leakage diagnostics |
-| `presentation.py` | Notebook logging and plot settings |
+| [`hawkes_etf_rel_prem_demo.ipynb`](hawkes_etf_rel_prem_demo.ipynb) | Guided investigation and saved plots |
+| [`config.py`](hawkes_etf_demo/config.py) | Defaults, input column names, and settings checks |
+| [`simulation.py`](hawkes_etf_demo/simulation.py) | Synthetic input data |
+| [`premise_audit.py`](hawkes_etf_demo/premise_audit.py) | Input checks, reporting lag, and premium decomposition |
+| [`distribution_audit.py`](hawkes_etf_demo/distribution_audit.py) | Distribution checks and plots |
+| [`flow_mapper.py`](hawkes_etf_demo/flow_mapper.py) | Decaying bond and ETF flow states |
+| [`features.py`](hawkes_etf_demo/features.py) | Model features and ETF-return targets |
+| [`walk_forward.py`](hawkes_etf_demo/walk_forward.py) | Time-ordered splits and overlap weights |
+| [`models.py`](hawkes_etf_demo/models.py) | Four-model comparison and pipeline entry point |
+| [`evaluation.py`](hawkes_etf_demo/evaluation.py) | Scores, regime views, and lookahead comparison |
+| [`presentation.py`](hawkes_etf_demo/presentation.py) | Notebook logging and plot style |
+| [`requirements.txt`](requirements.txt) | Python dependencies |
 
-The modules can be imported without running the notebook. The simulation module
-is the only source of synthetic observations. The other functions take data
-frames and configuration as arguments.
+The main Python entry point is `run_demo_pipeline(etf, trace, market, config)`
+in `models.py`. It returns the sampled observations, time splits, and model
+predictions. The notebook calls the underlying functions separately so you can
+inspect each stage.
 
-## Data boundary
+## Using your prepared data
 
-The current notebook generates three tables: `etf_events`, `trace_events`, and
-`market_state`. Their required columns are defined in `config.py` and checked
-by `validate_input_schemas`. Replace the simulation step with prepared tables
-in those schemas to investigate real observations. The current feature code
-computes the relative premium from ETF quotes and published NAV values. A
-ready-made relative-premium series is **not yet wired in**; adding it would be
-a separate behavioural change.
+The current notebook generates three input tables. Their required columns are
+defined in `config.py` and checked by `validate_input_schemas`:
 
-The example is a research demonstration. Its synthetic Sharpe ratios are not
-evidence of a tradeable strategy.
+| Table | Main contents |
+| --- | --- |
+| `etf_events` | Trade time, ETF, side, size, bid, ask, price, and NAV values |
+| `trace_events` | Bond print execution and **public dissemination** times, side, size, and basket flags |
+| `market_state` | Decision times, credit conditions, dispersion, and regime |
+
+You can replace the simulation step with prepared tables in those schemas and
+with the same column meanings. This path has not been tested on real data.
+The current feature code then **calculates** relative premium from ETF quotes
+and published NAVs. It does **not yet accept your ready-made relative premium
+series** as an input. That connection needs a separate change to the feature
+contract; supplying the three tables alone will not use the ready-made series.
+
+## Scope of the results
+
+This repo contains no real market data, broker connection, or live trading
+engine. The synthetic example is designed to show the research workflow and
+the effect of reporting-time leakage. Its model scores and Sharpe ratios are
+not evidence that the strategy works on real data.
