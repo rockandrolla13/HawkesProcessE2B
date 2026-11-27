@@ -9,7 +9,7 @@ This addendum defines two linked experiments:
 1. **Prediction:** Add cluster-specific flow to the existing ETF-pair model and test whether it improves out-of-sample, net-of-cost returns.
 2. **Mechanism:** Test whether cluster-specific flow distinguishes ETF-price convergence from apparent gap closure caused by delayed bond valuation.
 
-This is an adaptation of the paper, not a replication. The paper studies SPY, constituent equities, and daily factor portfolios. This repository studies bond ETFs, delayed TRACE reports, and a 15-minute ETF-pair trade. The paper's Sharpe ratios are not target values for this experiment.
+This is an adaptation of the paper, not a replication. The paper studies SPY, constituent equities, and daily factor portfolios. This repository studies bond ETFs, delayed TRACE reports, and ETF-pair trades at several holding horizons. The paper's Sharpe ratios are not target values for this experiment.
 
 The existing production technical specification controls TRACE cleaning, public timestamps, live-NAV construction, duration hedging, execution, and the four baseline models. This addendum controls only the new trade-context experiment. Where the current synthetic demo differs from the production specification, record the difference and wire the real data before drawing an empirical conclusion.
 
@@ -19,10 +19,10 @@ Record these in a versioned run manifest. Do not choose them from test performan
 
 | Item | Primary setting |
 | --- | --- |
-| ETF pair | One predeclared pair A/B per run; report pairs separately |
+| ETF pair | One predeclared primary pair A/B; report other pairs separately and identify them as secondary |
 | Decision grid | One minute, 09:45–15:45 US/Eastern |
-| Candidate event | Absolute relative premium at least 8 basis points, with a complete 15-minute outcome window |
-| Trade horizon | 15 minutes; preserve the current duration-hedged ETF-pair target |
+| Candidate event | Absolute relative premium at least 8 basis points, with a complete outcome for the horizon being tested |
+| Trade horizons | 15 minutes, 60 minutes, and the same-day 15:45 US/Eastern session end; equal-status tests |
 | Cluster input | Eight **past-only** trade-context features; see Section 4 |
 | Trade-context window | 60 seconds before each public event |
 | Number of clusters | Two |
@@ -30,11 +30,17 @@ Record these in a versioned run manifest. Do not choose them from test performan
 | Cluster fitting history | Prior 14 completed trading sessions; refit before each session |
 | Flow decay half-lives | Existing 30 seconds, 5 minutes, and 30 minutes |
 | Validation geometry | Production specification: 120 train days, one-day embargo, 20 validation days, one-day embargo, 20 test days; advance 20 days |
-| Main economic comparison | Paired difference in mean daily net return on capital between Model 4 and Model 3 |
+| Main economic comparison | Model 4 minus Model 3 in paired mean daily net return on capital, measured separately at every horizon |
 
 Reserve 90 earlier sessions to warm up the historical ranks before the first 120-day model-training window. Thus at least 252 completed trading sessions are needed for one full primary fold. Stop with an explicit insufficient-history result if this condition is not met. The demo's 40 synthetic days cannot run the primary real-data protocol.
 
-Report 10-second and 300-second context windows, and three- and four-cluster fits, as named sensitivity analyses. Do not select the best of these on the test set. Keep the original 15-minute and, if available, one-hour/EOD horizons separate; the 15-minute result is primary.
+The 15-minute horizon is the demo's current default, not the primary empirical horizon. For 15 minutes, the last eligible decision is 15:30. For 60 minutes, it is 14:45. For the session-end target, exit at the final executable quote at or before 15:45, no more than 60 seconds old; require at least 15 minutes between entry and that actual exit. Call this target **session-end** in reports. It is the liquid-session EOD proxy, not an assumed execution at the official 16:00 close. If an actual closing-auction execution model is available, test it separately and name its costs.
+
+For each horizon, calculate its own duration-hedged pair-return label, live cost-clearing label, eligible decision set, overlapping-position weights, and same-day price/NAV decomposition. Fit a separate supervised model per horizon. Use identical candidates and execution rules across models **within** a horizon. Report each horizon separately; do not pool returns or choose the best horizon using test outcomes. Also show a common-sample view using only decisions eligible for all three horizons, so differences in entry times are visible. A one-day embargo remains sufficient because every target exits within its own session.
+
+For the **whole repository**, the primary question is whether public decayed flow adds value beyond valuation and market state at any prespecified horizon. At each horizon `h`, define `delta_h` as Model 3 minus Model 1 in mean daily net return on the same held-out days. The joint null is `delta_h <= 0` for all three horizons; the alternative is `delta_h > 0` for at least one. Report every estimate and 95% interval, with Holm-adjusted one-sided p-values across the three horizons. Compare Model 3 with Model 2 separately to ask whether exponential decay improves on simple volume bars. The cluster-specific Model 4 versus Model 3 test in this addendum is a distinct, secondary family of three horizon tests.
+
+Report 10-second and 300-second context windows, and three- and four-cluster fits, as named sensitivity analyses. Do not select the best of these on the test set.
 
 ## 3. Real-data contract and baseline gate
 
@@ -44,9 +50,9 @@ The run manifest must contain the source paths or dataset identifiers, date rang
 
 If the user has a ready-made relative-premium series, add an explicit `premium_observations` adapter with `event_ts`, `available_ts`, pair, value in basis points, and calculation method. Only an observation whose `available_ts` is at or before the decision may be used as a feature. Set one source as the **decision premium** in the manifest; it controls candidate selection and the direction of the duration-hedged trade. Compare it with a reconstruction from ETF prices and live NAVs, but do not swap sources after seeing model results. A series with no defensible availability time is an audit input, not a live feature.
 
-Before clustering, reproduce Models 0–3 on the real dataset with the same candidate times, target, folds, and execution assumptions used later by Model 4. Save this baseline result. Any difference in the candidate set or target invalidates the paired comparison.
+Before clustering, reproduce Models 0–3 on the real dataset at **each** horizon, with the same horizon-specific candidate times, target, folds, and execution assumptions used later by Model 4. Save these baseline results. A difference in candidate set or target between models within a horizon invalidates that paired comparison.
 
-Data checks must reject impossible timestamps, negative TRACE reporting lags, nonpositive prices, crossed ETF quotes, missing pair identifiers, and unavailable basket membership. Apply the production TRACE cancellation/correction and capped-notional rules. Report the share of trades with usable aggressor direction, the share of bond prints available within 1, 5, and 15 minutes, and the number of candidate events per day. Do not invent trade direction for records where it cannot be established; keep them in the baseline where permitted, but exclude them from sign-based clustering and report that exclusion.
+Data checks must reject impossible timestamps, negative TRACE reporting lags, nonpositive prices, crossed ETF quotes, missing pair identifiers, and unavailable basket membership. Apply the production TRACE cancellation/correction and capped-notional rules. Report the share of trades with usable aggressor direction, the share of bond prints available within 1, 5, and 15 minutes, and the number of candidate events per day **at each horizon**. Do not invent trade direction for records where it cannot be established; keep them in the baseline where permitted, but exclude them from sign-based clustering and report that exclusion.
 
 ## 4. Public-information trade-context labels
 
@@ -81,15 +87,15 @@ At every decision minute, derive cluster-specific buy/sell activity, normalized 
 | Model 4 | Model 3 plus cluster-specific decayed flow | Does trade context add information? |
 | Random-label control | Model 3 plus the same number of cluster columns, using event labels assigned by a fixed hash and pre-training cluster frequencies | Is a gain explained merely by more columns? |
 
-Fit the cluster pipeline without return labels. Fit supervised models on training days, use validation days for early stopping, and score each test day once. For the random-label control, assign each public event to one of the two labels at its arrival using a fixed hash of its immutable event identifier and a seed; use label frequencies estimated separately for each existing trade channel from the 14 completed sessions **before the first training day** of that fold. Freeze those frequencies for the fold. Apply the same rule in training, validation, and test, without reading later events. This control is a diagnostic, not a candidate to promote. Keep all trade thresholds, LightGBM settings, cost assumptions, and candidate events fixed across models. The main prediction target is the existing gross 15-minute duration-hedged pair return; the classification target is whether it exceeds live round-trip spread cost.
+Fit the cluster pipeline without return labels. Fit supervised models separately for each horizon on training days, use validation days for early stopping, and score each test day once per horizon. For the random-label control, assign each public event to one of the two labels at its arrival using a fixed hash of its immutable event identifier and a seed; use label frequencies estimated separately for each existing trade channel from the 14 completed sessions **before the first training day** of that fold. Freeze those frequencies for the fold. Apply the same rule in training, validation, and test, without reading later events. This control is a diagnostic, not a candidate to promote. Keep all trade thresholds, LightGBM settings, cost assumptions, and candidates fixed across models within a horizon. Each prediction target is the gross duration-hedged pair return to that horizon's exit; its classification target is whether that return exceeds live round-trip spread cost.
 
-The primary economic measure is the **paired daily net return on capital** for Model 4 minus Model 3. A decision with no trade contributes zero. Execute the pair at available bid/ask quotes, with the same position sizing and overlap rule for every model. Report trade count, mean net basis points per trade, hit rate, turnover, and daily Sharpe as supporting measures. If executable quotes or borrow and other material costs are absent, report a midpoint-plus-cost proxy under that name and do not call it executable PnL.
+At each horizon, the main economic measure is the **paired daily net return on capital** for Model 4 minus Model 3. A decision with no trade contributes zero. Execute the pair at available bid/ask quotes. Allow at most one open pair position per strategy and horizon; ignore new entry signals until that position exits. Apply the same sizing and overlap rule to every model within a horizon. Report trade count, mean net basis points per trade, hit rate, turnover, and daily Sharpe as supporting measures. If executable quotes or borrow and other material costs are absent, report a midpoint-plus-cost proxy under that name and do not call it executable PnL.
 
-Also report out-of-sample return error and classification calibration. Compute a 95% interval for the paired mean daily-return difference by resampling five-day blocks of test days, with 2,000 fixed-seed bootstrap repetitions. A positive point estimate alone is not evidence of an improvement. Report results for each predeclared ETF pair and market regime; do not pool pairs into one headline without a prespecified pooling rule.
+Also report out-of-sample return error and classification calibration separately at every horizon. Compute a 95% interval for each paired mean daily-return difference by resampling five-day blocks of test days, with 2,000 fixed-seed bootstrap repetitions. Test the three Model 4 versus Model 3 horizons as one prespecified secondary family; report Holm-adjusted one-sided p-values for a positive difference. A positive point estimate alone is not evidence of an improvement. Report results for each predeclared ETF pair and market regime; do not pool pairs into one headline without a prespecified pooling rule.
 
 ## 6. Experiment B: price convergence versus valuation catch-up
 
-Keep the same public-time cluster labels and candidate events. Also calculate a distinct **audit premium** from ETF midpoint prices and published, stale NAVs: `10,000 × [log(price_A / stale_nav_A) - log(price_B / stale_nav_B)]`. Record whether its sign agrees with the decision premium. Calculate the next-15-minute components with the price and NAV formulas in `decompose_gap_closure`, but orient them with the **decision** premium's sign:
+Keep the same public-time cluster labels and each horizon's candidate events. Also calculate a distinct **audit premium** from ETF midpoint prices and published, stale NAVs: `10,000 × [log(price_A / stale_nav_A) - log(price_B / stale_nav_B)]`. Record whether its sign agrees with the decision premium. For each horizon, calculate price and NAV components from the decision time to that horizon's exit with the formulas in `decompose_gap_closure`, but orient them with the **decision** premium's sign:
 
 - `etf_part_bps`: sign-aligned change in the **unhedged** ETF A-minus-B log price gap;
 - `nav_part_bps`: sign-aligned change in the ETF A-minus-B log **stale-NAV** gap; and
@@ -101,7 +107,7 @@ First, report each cluster's pre-decision share of signed ETF and basket-bond fl
 
 Second, fit two auxiliary regressions on the same training and validation folds: one for `etf_part_bps` and one for `nav_part_bps`. Compare a base specification using valuation, market state, and aggregate flow with a specification adding cluster-specific flow. Report paired test-day prediction error and calibration for both outcomes.
 
-As a prespecified trading check, apply one gate to Model 4: enter only when its predicted hedged return exceeds live round-trip cost **and** the auxiliary forecasts show positive ETF-price convergence greater than predicted NAV catch-up. Compare gated and ungated Model 4 on the same test days, with abstentions worth zero. Report changes in daily net return, trade count, and the proportion of selected events whose realised closure came mainly from ETF prices. Treat this gate as a secondary result; do not tune its thresholds on test data.
+As a prespecified trading check at **each horizon**, apply one gate to Model 4: enter only when its predicted hedged return exceeds live round-trip cost **and** the auxiliary forecasts show positive ETF-price convergence greater than predicted NAV catch-up. Compare gated and ungated Model 4 on the same test days, with abstentions worth zero. Report changes in daily net return, trade count, and the proportion of selected events whose realised closure came mainly from ETF prices. Treat this gate as a secondary result; do not tune its thresholds on test data.
 
 ## 7. Leakage tests and reporting
 
@@ -111,7 +117,7 @@ The implementation is complete only when these checks pass:
 2. **Future perturbation:** Change or delete ETF and TRACE records strictly after a cutoff. All feature rows and cluster assignments at or before the cutoff must remain unchanged.
 3. **Publication delay:** Move a TRACE dissemination time later while keeping its execution time fixed. The print must disappear from every earlier context and flow state.
 4. **Cluster-fit boundary:** Changing any event from today's future or a later day must not change today's pre-open PCA, cluster centers, or earlier labels.
-5. **Fold separation:** No outcome horizon crosses into a validation or test window; enforce the production one-day embargo at both boundaries.
+5. **Fold separation:** No 15-minute, 60-minute, or session-end outcome crosses into a validation or test window; enforce the production one-day embargo at both boundaries. Calculate overlap weights from each horizon's actual entry-to-exit intervals.
 6. **Decomposition check:** Verify the price and stale-NAV terms reconcile with the audit log-gap change to numerical tolerance, using the decision premium's sign. Keep the duration-hedged return and decision premium as separate quantities.
 7. **Repeatability:** The same data snapshot, configuration, and seed produce the same cluster labels, candidate set, and test predictions.
 
@@ -122,7 +128,7 @@ Save the run manifest, data-quality report, per-fold candidate counts, fitted cl
 - Add a real-data adapter and availability-time checks before changing the modeling code. Keep the raw source mappings outside the synthetic generator.
 - Put trade-context construction, historical ranks, PCA, cluster fitting, and label alignment in a new module, for example `hawkes_etf_demo/trade_context.py`.
 - Extend `flow_mapper.py` with cluster-specific states while retaining its current aggregate states.
-- Extend `features.py` with a named cluster-flow feature block and the two mechanism labels.
+- Extend `features.py` with a named cluster-flow feature block and horizon-specific pair-return, price-component, and NAV-component labels. The current single `horizon_sec` setting covers fixed horizons only; session-end needs a variable exit time within each day.
 - Extend `models.py` with Model 4 and the random-label control. Keep the original four models intact for comparison.
 - Extend `evaluation.py` with paired daily results and the mechanism gate.
 - Use the notebook for explanation and plots; make the repeatable experiment callable from Python and save machine-readable outputs.
