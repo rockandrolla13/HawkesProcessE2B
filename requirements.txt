@@ -1,0 +1,9 @@
+ipython>=8
+jupyterlab>=4
+lightgbm>=4.6,<5
+matplotlib>=3.10,<4
+numpy>=2.2,<3
+pandas>=2.2,<3
+scikit-learn>=1.6,<2
+scipy>=1.15,<2
+seaborn>=0.13,<1
